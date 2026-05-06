@@ -6,25 +6,40 @@ import { usePersistentStore } from '../state/persistentStore';
 import { useRealtimeMarket } from '../hooks/useRealtimeMarket';
 
 export default function SignalEngine() {
+   const [activePair, setActivePair] = useState<'BTC' | 'ETH' | 'SOL'>('BTC');
    const [chartData, setChartData] = useState<{time: string, price: number}[]>([]);
    const { agents } = usePersistentStore();
    
-   const symbol = 'btcusdt';
-   const market = useRealtimeMarket(symbol);
+   const btcMarket = useRealtimeMarket('btcusdt');
+   const ethMarket = useRealtimeMarket('ethusdt');
+   const solMarket = useRealtimeMarket('solusdt');
+
+   const markets = {
+     BTC: btcMarket,
+     ETH: ethMarket,
+     SOL: solMarket
+   };
+
+   const activeMarket = markets[activePair];
 
    // Gather explainable signals across all agents
    const signals = agents.flatMap(a => (a.state?.decisionLog || []).map(log => ({ ...log, agentName: a.name }))).sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
    useEffect(() => {
-     if (market.price > 0) {
+     if (activeMarket.price > 0) {
        setChartData(prev => {
          const now = new Date();
          const timeStr = `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}`;
-         const newData = [...prev, { time: timeStr, price: market.price }].slice(-40);
+         const newData = [...prev, { time: timeStr, price: activeMarket.price }].slice(-40);
          return newData;
        });
      }
-   }, [market.price]);
+   }, [activeMarket.price, activePair]);
+
+   // Clear chart when switching pairs
+   useEffect(() => {
+     setChartData([]);
+   }, [activePair]);
 
    return (
      <div className="flex-1 flex flex-col h-full bg-[#050505] relative z-10 overflow-hidden">
@@ -46,15 +61,25 @@ export default function SignalEngine() {
                  <div className="bg-white/5 border border-white/10 rounded-xl p-4 flex flex-col h-[300px] md:h-[400px]">
                    <div className="flex justify-between items-center mb-6">
                       <div className="flex items-center gap-3">
-                         <h3 className="text-sm font-bold text-white">BTC/USDT</h3>
+                         <div className="flex gap-1 text-sm font-bold text-white">
+                            {['BTC', 'ETH', 'SOL'].map((pair) => (
+                              <button 
+                                key={pair}
+                                onClick={() => setActivePair(pair as any)}
+                                className={clsx("px-2 py-1 rounded transition-colors", activePair === pair ? "bg-white/10" : "text-gray-500 hover:text-white")}
+                              >
+                                {pair}/USDT
+                              </button>
+                            ))}
+                         </div>
                          <span className="text-[10px] bg-[#00FFB2]/20 text-[#00FFB2] px-2 py-0.5 rounded">Binance WS</span>
                          <span className="text-[10px] bg-white/10 text-gray-300 px-2 py-0.5 rounded">Realtime L2</span>
                       </div>
                       <div className="flex gap-2">
-                        <span className={clsx("text-xs font-bold", market.change >= 0 ? "text-[#00FFB2]" : "text-red-400")}>
-                           {market.change >= 0 ? '+' : ''}{market.changePercent.toFixed(2)}%
+                        <span className={clsx("text-xs font-bold", activeMarket.change >= 0 ? "text-[#00FFB2]" : "text-red-400")}>
+                           {activeMarket.change >= 0 ? '+' : ''}{activeMarket.changePercent.toFixed(2)}%
                         </span>
-                        <span className="text-xs text-gray-400">Vol: {(market.volume * market.price / 1e9).toFixed(2)}B</span>
+                        <span className="text-xs text-gray-400">Vol: {(activeMarket.volume * activeMarket.price / 1e9).toFixed(2)}B</span>
                       </div>
                    </div>
                    <div className="flex-1 min-h-0 relative">
@@ -65,7 +90,7 @@ export default function SignalEngine() {
                        </div>
                      )}
                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={chartData.length > 0 ? chartData : [{time: '0', price: market.price || 94000}]}>
+                        <LineChart data={chartData.length > 0 ? chartData : [{time: '0', price: activeMarket.price || 94000}]}>
                            <XAxis dataKey="time" stroke="#333" fontSize={10} tickMargin={10} minTickGap={30} />
                            <YAxis stroke="#333" fontSize={10} domain={['auto', 'auto']} tickFormatter={(v) => `${v.toFixed(0)}`} width={60} orientation="right" />
                            <Tooltip contentStyle={{ backgroundColor: '#111', borderColor: '#333', fontSize: '10px' }} />

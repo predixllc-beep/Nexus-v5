@@ -1,13 +1,22 @@
 import React from 'react';
 import { usePersistentStore } from '../state/persistentStore';
-import { BrainCircuit, Activity, Crosshair, Cpu, MemoryStick, Target, ShieldAlert, BadgeCheck, TerminalSquare } from 'lucide-react';
+import { BrainCircuit, Activity, Crosshair, Cpu, MemoryStick, Target, ShieldAlert, BadgeCheck, TerminalSquare, Network, Database, Workflow, Zap, Settings, CheckCircle } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 
 export default function AgentOperatingDesk({ agentId, onBack }: { agentId: string, onBack: () => void }) {
-  const { agents, models, assignModelToAgent } = usePersistentStore();
+  const { agents, models, assignModelToAgent, updateAgent } = usePersistentStore();
   const [isFabOpen, setIsFabOpen] = React.useState(false);
+  const [activeStackLevel, setActiveStackLevel] = React.useState<number>(1);
   const agent = agents.find(a => a.id.toLowerCase() === agentId.toLowerCase() || a.name.toLowerCase() === agentId.toLowerCase());
+
+  React.useEffect(() => {
+    // Simulate streaming through the Agentic Stack levels
+    const intv = setInterval(() => {
+      setActiveStackLevel(prev => prev >= 4 ? 1 : prev + 1);
+    }, 2000);
+    return () => clearInterval(intv);
+  }, []);
 
   if (!agent || !agent.state) return (
     <div className="flex flex-col items-center justify-center h-full p-8 font-mono text-gray-500">
@@ -18,6 +27,15 @@ export default function AgentOperatingDesk({ agentId, onBack }: { agentId: strin
   );
 
   const { state } = agent;
+  const [sysPrompt, setSysPrompt] = React.useState(agent.systemPrompt || '');
+  const [backend, setBackend] = React.useState(agent.backend || 'ollama');
+  const [savedSettings, setSavedSettings] = React.useState(false);
+
+  const handleSaveSettings = () => {
+    updateAgent(agent.id, { systemPrompt: sysPrompt, backend: backend });
+    setSavedSettings(true);
+    setTimeout(() => setSavedSettings(false), 2000);
+  };
   const [memorySearchQuery, setMemorySearchQuery] = React.useState('');
 
   const filteredMemory = state.memory.filter(m => 
@@ -164,47 +182,159 @@ export default function AgentOperatingDesk({ agentId, onBack }: { agentId: strin
               </CardContent>
             </Card>
 
-            <Card className="flex flex-col">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2"><ShieldAlert size={14} className="text-amber-400"/> <span>Risk Configuration</span></CardTitle>
-              </CardHeader>
-              <CardContent className="p-4">
-                 <div className="text-xs space-y-4">
-                    <div>
-                      <div className="flex justify-between text-gray-400 mb-1"><span>Confidence Threshold</span> <span>{agent.confidenceThreshold}%</span></div>
-                      <div className="h-1 bg-white/10 rounded overflow-hidden">
-                        <div className="h-full bg-amber-400" style={{width: `${agent.confidenceThreshold}%`}}></div>
+            {/* Settings & Configuration Grid */}
+            <div className="lg:col-span-3">
+              <Card className="flex flex-col relative overflow-hidden dark:bg-slate-900 bg-white dark:border-slate-800 shadow-sm border-slate-200">
+                <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-3 bg-slate-50 dark:bg-slate-900/50">
+                  <CardTitle className="flex justify-between items-center w-full">
+                    <div className="flex items-center space-x-2 text-slate-800 dark:text-slate-200">
+                      <Settings size={18} className="text-blue-500"/>
+                      <span className="font-bold">Agent Configuration & Tuning</span>
+                    </div>
+                    {savedSettings && <CheckCircle size={16} className="text-emerald-500 animate-pulse" />}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    
+                    {/* Category: Execution */}
+                    <div className="flex flex-col gap-4">
+                      <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center gap-2"><Zap size={14}/> Execution Engine</h4>
+                      <div className="flex flex-col gap-1">
+                         <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Enabled Status</span>
+                         <button 
+                           onClick={() => updateAgent(agent.id, { enabled: !agent.enabled })}
+                           className={clsx("px-3 py-2 rounded text-xs font-bold w-full transition-colors", agent.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400' : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400')}
+                         >
+                           {agent.enabled ? '🟢 ACTIVE (TRADING)' : '🔴 SUSPENDED'}
+                         </button>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                         <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Confidence Threshold (%)</span>
+                         <input 
+                           type="range" min="50" max="99" 
+                           value={agent.confidenceThreshold}
+                           onChange={(e) => updateAgent(agent.id, { confidenceThreshold: parseInt(e.target.value) })}
+                           className="w-full accent-blue-500"
+                         />
+                         <div className="text-right text-xs font-mono text-blue-600 dark:text-blue-400">{agent.confidenceThreshold}%</div>
                       </div>
                     </div>
-                    <div className="flex justify-between items-center border-t border-white/5 pt-3">
-                       <span className="text-gray-400">Assigned Model</span>
-                       <select 
-                         value={agent.modelAssignmentType === 'default' ? 'default-local' : (agent.assignedModelId || 'default-local')}
-                         onChange={(e) => assignModelToAgent(agent.id, e.target.value === 'default-local' ? 'default' : e.target.value)}
-                         className="bg-black/40 border border-white/10 rounded px-2 py-1 text-xs text-white max-w-[150px]"
-                       >
-                         {models.map(m => (
-                           <option key={m.id} value={m.id}>{m.name}</option>
-                         ))}
-                       </select>
+
+                    {/* Category: Intelligence */}
+                    <div className="flex flex-col gap-4">
+                      <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center gap-2"><BrainCircuit size={14}/> Intelligence Core</h4>
+                      <div className="flex flex-col gap-1">
+                         <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">LLM Backend Engine</span>
+                         <select 
+                           value={backend}
+                           onChange={(e) => { setBackend(e.target.value); updateAgent(agent.id, { backend: e.target.value }); }}
+                           className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-3 py-2 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                         >
+                           <option value="ollama">Ollama (Local Node)</option>
+                           <option value="vllm">vLLM (Rust Native Bridge)</option>
+                           <option value="openai">OpenAI API</option>
+                           <option value="anthropic">Anthropic API</option>
+                         </select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                         <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Assigned Model</span>
+                         <select 
+                           value={agent.modelAssignmentType === 'default' ? 'default-local' : (agent.assignedModelId || 'default-local')}
+                           onChange={(e) => assignModelToAgent(agent.id, e.target.value === 'default-local' ? 'default' : e.target.value)}
+                           className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-3 py-2 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                         >
+                           <option value="default-local">Inherit from Swarm</option>
+                           {models.map(m => (
+                             <option key={m.id} value={m.id}>{m.name}</option>
+                           ))}
+                         </select>
+                      </div>
                     </div>
-                    <div className="flex justify-between items-center border-t border-white/5 pt-3">
-                       <span className="text-gray-400">Execution Status</span>
-                       <span className={clsx("px-2 py-0.5 rounded text-[10px]", agent.enabled ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400')}>
-                         {agent.enabled ? 'ACTIVE' : 'SUSPENDED'}
-                       </span>
+
+                    {/* Category: Directive */}
+                    <div className="flex flex-col gap-4">
+                      <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center gap-2"><TerminalSquare size={14}/> Base Directive</h4>
+                      <div className="flex flex-col gap-1 h-full">
+                         <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">System Prompt</span>
+                         <textarea
+                           value={sysPrompt}
+                           onChange={(e) => setSysPrompt(e.target.value)}
+                           className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-3 py-2 text-xs text-slate-800 dark:text-slate-200 flex-1 min-h-[80px] custom-scrollbar focus:outline-none focus:ring-1 focus:ring-blue-500"
+                           spellCheck={false}
+                         />
+                      </div>
+                    </div>
+
+                  </div>
+                  
+                  <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                    <button 
+                      onClick={handleSaveSettings}
+                      className="bg-blue-600 hover:bg-blue-700 text-white py-2 px-6 rounded-md text-xs font-bold uppercase tracking-wider transition-all shadow-md active:scale-95"
+                    >
+                      Save Configuration
+                    </button>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <Card className="flex flex-col flex-1 relative overflow-hidden">
+              <CardHeader className="border-b border-white/5 pb-3">
+                <CardTitle className="flex items-center space-x-2"><Network size={14} className="text-purple-400"/> <span>Agentic Stack (Uniqmode)</span></CardTitle>
+              </CardHeader>
+              <CardContent className="p-4 flex flex-col gap-4 relative">
+                 <div className="absolute inset-0 bg-gradient-to-b from-purple-500/5 to-transparent pointer-events-none" />
+                 
+                 {/* L1: MCP */}
+                 <div className={clsx("flex items-center gap-3 transition-opacity duration-500", activeStackLevel === 1 ? "opacity-100" : "opacity-40")}>
+                    <div className={clsx("w-8 h-8 rounded shrink-0 flex items-center justify-center border", activeStackLevel === 1 ? "border-[#00F2FF] shadow-[0_0_15px_rgba(0,242,255,0.2)] bg-[#00F2FF]/10" : "border-white/10 bg-black/40")}>
+                       <Database size={14} className={clsx(activeStackLevel === 1 ? "text-[#00F2FF]" : "text-gray-500")} />
+                    </div>
+                    <div>
+                       <div className={clsx("text-xs font-bold uppercase", activeStackLevel === 1 ? "text-[#00F2FF]" : "text-gray-400")}>L1: MCP Bridge</div>
+                       <div className="text-[9px] text-gray-500">Querying Binance via Model Context Protocol</div>
                     </div>
                  </div>
-              </CardContent>
-            </Card>
 
-            <Card className="flex flex-col flex-1">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2"><Cpu size={14} className="text-gray-400"/> <span>Swarm Arbitration Log</span></CardTitle>
-              </CardHeader>
-              <CardContent className="p-4">
-                 <div className="text-[10px] text-gray-500 italic">
-                   Awaiting next consensus cycle...
+                 <div className="ml-4 w-px h-4 bg-gradient-to-b from-white/20 to-transparent" />
+
+                 {/* L2: ACP/A2A */}
+                 <div className={clsx("flex items-center gap-3 transition-opacity duration-500", activeStackLevel === 2 ? "opacity-100" : "opacity-40")}>
+                    <div className={clsx("w-8 h-8 rounded shrink-0 flex items-center justify-center border", activeStackLevel === 2 ? "border-[#00FF88] shadow-[0_0_15px_rgba(0,255,136,0.2)] bg-[#00FF88]/10" : "border-white/10 bg-black/40")}>
+                       <Workflow size={14} className={clsx(activeStackLevel === 2 ? "text-[#00FF88]" : "text-gray-500")} />
+                    </div>
+                    <div>
+                       <div className={clsx("text-xs font-bold uppercase", activeStackLevel === 2 ? "text-[#00FF88]" : "text-gray-400")}>L2: ACP Handoff</div>
+                       <div className="text-[9px] text-gray-500">Agent-to-Agent Structured Task Delegation</div>
+                    </div>
+                 </div>
+
+                 <div className="ml-4 w-px h-4 bg-gradient-to-b from-white/20 to-transparent" />
+
+                 {/* L3: ANP */}
+                 <div className={clsx("flex items-center gap-3 transition-opacity duration-500", activeStackLevel === 3 ? "opacity-100" : "opacity-40")}>
+                    <div className={clsx("w-8 h-8 rounded shrink-0 flex items-center justify-center border", activeStackLevel === 3 ? "border-[#FFB800] shadow-[0_0_15px_rgba(255,184,0,0.2)] bg-[#FFB800]/10" : "border-white/10 bg-black/40")}>
+                       <Network size={14} className={clsx(activeStackLevel === 3 ? "text-[#FFB800]" : "text-gray-500")} />
+                    </div>
+                    <div>
+                       <div className={clsx("text-xs font-bold uppercase", activeStackLevel === 3 ? "text-[#FFB800]" : "text-gray-400")}>L3: ANP Mesh</div>
+                       <div className="text-[9px] text-gray-500">Peer Discovery & Swarm Orchestration Route</div>
+                    </div>
+                 </div>
+
+                 <div className="ml-4 w-px h-4 bg-gradient-to-b from-white/20 to-transparent" />
+
+                 {/* L4: AG-UI */}
+                 <div className={clsx("flex items-center gap-3 transition-opacity duration-500", activeStackLevel === 4 ? "opacity-100" : "opacity-40")}>
+                    <div className={clsx("w-8 h-8 rounded shrink-0 flex items-center justify-center border", activeStackLevel === 4 ? "border-[#FF00A0] shadow-[0_0_15px_rgba(255,0,160,0.2)] bg-[#FF00A0]/10" : "border-white/10 bg-black/40")}>
+                       <Zap size={14} className={clsx(activeStackLevel === 4 ? "text-[#FF00A0]" : "text-gray-500")} />
+                    </div>
+                    <div>
+                       <div className={clsx("text-xs font-bold uppercase", activeStackLevel === 4 ? "text-[#FF00A0]" : "text-gray-400")}>L4: AG-UI Stream</div>
+                       <div className="text-[9px] text-gray-500">Emit Real-time Generative UI Telemetry</div>
+                    </div>
                  </div>
               </CardContent>
             </Card>

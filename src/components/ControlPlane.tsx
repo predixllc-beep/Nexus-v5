@@ -10,7 +10,7 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
     {
       id: 1,
       sender: 'nexus',
-      text: 'SYSTEM BOOT SEQUENCE COMPLETE. Patron connected. Multi-exchange routing (Binance, Bybit) initialized. Awaiting commands.',
+      text: 'SYSTEM BOOT SEQUENCE COMPLETE. Patron connected. Exchange routing (Binance) initialized. Awaiting commands.',
       time: new Date().toLocaleTimeString()
     }
   ]);
@@ -33,7 +33,7 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
     setTimeout(() => {
       let reply = "Affirmative. Executing scan.";
       if (input.toLowerCase().includes('status')) {
-        reply = `System is nominal. Signal Hunter and Strategy agents are in standby. Active exchanges: Binance, Bybit. Mode: ${executionMode}.`;
+        reply = `System is nominal. Signal Hunter and Strategy agents are in standby. Active exchange: Binance. Mode: ${executionMode}.`;
       } else if (input.toLowerCase().includes('report')) {
         reply = "Core modules OK. CrewAI agent status: Waiting for tasks. Pre-flight complete.";
       }
@@ -108,7 +108,7 @@ export default function ControlPlane({ auditData }: { auditData?: any }) {
             <div ref={chatRef} className="h-1 shrink-0" />
           </div>
 
-          <div className="p-4 bg-black/60 border-t border-white/10 relative z-10 pb-20 md:pb-4">
+          <div className="p-4 bg-black/60 border-t border-white/10 relative z-10">
             <div className="flex gap-3">
               <input 
                 type="text" 

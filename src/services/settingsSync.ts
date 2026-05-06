@@ -1,28 +1,24 @@
-import { supabase } from '../lib/supabaseClient';
 import { usePersistentStore } from '../state/persistentStore';
 
-// Note: This service syncs client-side persistent storage to Supabase for cross-device persistence.
+// Note: This service syncs client-side persistent storage to Backend for cross-device persistence.
 
 export async function syncSettingsToCloud() {
   const state = usePersistentStore.getState();
   
   try {
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData?.user) return; // Only sync if logged in
-    
-    // Save state to a user_settings table
-    const { error } = await supabase
-      .from('user_settings')
-      .upsert({ 
-        user_id: userData.user.id, 
+    const response = await fetch('/api/settings/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
         mode: state.mode,
         active_exchange: state.activeExchange,
         agents_config: state.agents,
         updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
+      })
+    });
       
-    if (error) {
-      console.error('Failed to sync settings to cloud:', error);
+    if (!response.ok) {
+      console.error('Failed to sync settings to cloud:', await response.text());
     }
   } catch (err) {
     console.error('Error syncing:', err);
@@ -31,16 +27,12 @@ export async function syncSettingsToCloud() {
 
 export async function loadSettingsFromCloud() {
   try {
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData?.user) return;
-    
-    const { data, error } = await supabase
-      .from('user_settings')
-      .select('*')
-      .eq('user_id', userData.user.id)
-      .single();
+    const response = await fetch('/api/settings/load');
+    if (!response.ok) return;
+
+    const data = await response.json();
       
-    if (!error && data) {
+    if (data) {
       const store = usePersistentStore.getState();
       if (data.mode) store.setMode(data.mode);
       if (data.active_exchange) store.setActiveExchange(data.active_exchange);

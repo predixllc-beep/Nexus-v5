@@ -1,1 +1,54 @@
 @import "tailwindcss";
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900;
+  }
+}
+
+/* Light Mode Overrides for Hardcoded Dark Theme Colors */
+.bg-\[\#050505\], .bg-\[\#0a0f1c\], .bg-\[\#0b1326\] {
+  background-color: #f8fafc !important;
+}
+
+.text-white {
+  color: #0f172a !important;
+}
+
+.bg-white\/5, .bg-black\/40 {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.bg-white\/10 {
+  background-color: #f1f5f9 !important;
+}
+
+.border-white\/5, .border-white\/10, .border-\[\#1A1A1A\], .border-\[\#2A2A35\] {
+  border-color: #e2e8f0 !important;
+}
+
+.text-gray-400 {
+  color: #475569 !important;
+}
+
+.text-gray-500 {
+  color: #64748b !important;
+}
+
+.text-gray-300 {
+  color: #334155 !important;
+}
+
+/* Make vivid colors darker for contrast on light mode */
+.text-\[\#00FFB2\], .text-\[\#00F2FF\] {
+  color: #059669 !important; /* Emerald */
+}
+.bg-\[\#00FFB2\] {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+}
+
+.text-\[\#FF00A0\] { color: #db2777 !important; }
+.text-\[\#FFB800\] { color: #d97706 !important; }
+.text-\[\#00FF88\] { color: #047857 !important; }

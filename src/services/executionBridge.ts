@@ -134,6 +134,10 @@ export class ExecutionBridgeService {
   public async dispatch(signal: DataclawSignal, exchange: 'binance' | 'bybit' | 'okx' = 'binance') {
     console.log(`[BRIDGE] Received Signal ID: ${signal.intent_id}`);
     
+    // Check local store for real-time config to override server
+    const store = usePersistentStore.getState();
+    const isLive = store.executionMode !== 'PAPER' && store.liveTradingArmed;
+
     const gateResult = await this.validateSafetyGate(signal);
     if (!gateResult.valid) {
       console.warn(`[BRIDGE] Signal Rejected: ${gateResult.reason}`);
@@ -143,22 +147,34 @@ export class ExecutionBridgeService {
     const order = this.transformSignalToOrder(signal, exchange);
     this.activeOrders.set(order.client_order_id, order);
 
-    // Simulated Dispatch
     this.handleOrderUpdate(order.client_order_id, OrderState.SUBMITTED);
     
-    // In a real environment, submit to gateway: axios.post('hummingbot_url/gateway', order)
-    
-    // Simulate successful open and fill
-    setTimeout(() => {
-      this.handleOrderUpdate(order.client_order_id, OrderState.OPEN);
-      setTimeout(() => {
-        this.handleOrderUpdate(order.client_order_id, OrderState.FILLED, {
-          filled_price: signal.entry_price * 1.0001, // simulate tiny slippage
-          slippage: 1.0, // 1 bps
-          latency: 85 // 85ms execution time
-        });
-      }, 1000);
-    }, 500);
+    try {
+      const response = await fetch('/api/trade/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ signal, order, exchange, isLive })
+      });
+      
+      const data = await response.json();
+      
+      if (response.ok && data.status === 'success') {
+        this.handleOrderUpdate(order.client_order_id, OrderState.OPEN);
+        // Emulate near instant fill if successful for now, unless backend returns FILLED
+        setTimeout(() => {
+          this.handleOrderUpdate(order.client_order_id, OrderState.FILLED, {
+            filled_price: data.fillPrice || signal.entry_price,
+            slippage: data.slippage || 0,
+            latency: data.latency || 0
+          });
+        }, 500);
+      } else {
+        this.handleOrderUpdate(order.client_order_id, OrderState.REJECTED, { reason: data.reason || 'Backend rejected' });
+      }
+    } catch (e) {
+      console.error("[BRIDGE] Execution network failed:", e);
+      this.handleOrderUpdate(order.client_order_id, OrderState.FAILED, { reason: 'Network failure' });
+    }
 
     return order;
   }

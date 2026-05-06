@@ -51,6 +51,8 @@ export interface AgentConfig {
   confidenceThreshold: number
   modelAssignmentType: 'default' | 'assigned'
   assignedModelId?: string
+  systemPrompt?: string
+  backend?: string
   state?: AgentState // Runtime extended state
 }
 
@@ -101,14 +103,15 @@ export const usePersistentStore = create<AppState>()(
       liveTradingArmed: false,
       activeExchange: 'auto',
       agents: [
-        { id: 'openclaw', name: 'OpenClaw', role: 'executor', enabled: true, confidenceThreshold: 80, modelAssignmentType: 'default', state: generateMockAgentState() },
+        { id: 'openclaw', name: 'OpenClaw', role: 'executor', enabled: true, confidenceThreshold: 80, modelAssignmentType: 'assigned', assignedModelId: 'codellama', backend: 'ollama', systemPrompt: 'You are OpenClaw, an expert in code execution and risk management. Focus on dynamic stop-losses and fakeout filtering.', state: generateMockAgentState() },
         { id: 'mirofish', name: 'Mirofish', role: 'signal', enabled: true, confidenceThreshold: 85, modelAssignmentType: 'default', state: generateMockAgentState() },
         { id: 'betafish', name: 'Betafish', role: 'arbitrage', enabled: true, confidenceThreshold: 75, modelAssignmentType: 'default', state: generateMockAgentState() },
         { id: 'onyx', name: 'Onyx', role: 'research', enabled: true, confidenceThreshold: 80, modelAssignmentType: 'default', state: generateMockAgentState() },
         { id: 'nexus_prime', name: 'Nexus Prime', role: 'supervisor', enabled: true, confidenceThreshold: 90, modelAssignmentType: 'default', state: generateMockAgentState() },
       ],
       models: [
-        { id: 'default-local', name: 'Default Local LLM', source: 'localhost', endpoint: 'http://localhost:11434/v1', assignedTo: ['all'] }
+        { id: 'default-local', name: 'Default Local LLM', source: 'localhost', endpoint: 'http://localhost:11434/v1', assignedTo: ['all'] },
+        { id: 'codellama', name: 'codellama:7b', source: 'ollama', endpoint: 'http://localhost:11434/v1', assignedTo: ['openclaw'] }
       ],
       killSwitchEngaged: false,
       

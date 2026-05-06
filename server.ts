@@ -176,10 +176,138 @@ async function startServer() {
     res.json({ message: responseText, logs: logs });
   });
 
-  app.post('/api/config/save', (req, res) => {
-    // Burada config.json dosyasına yazma veya Last_Known_Good_Config simülasyonu yapıyoruz.
-    console.log("[NASA] Konfigürasyonlar config.json'a otonom kaydedildi (Simüle).", req.body);
-    res.json({ status: "success", message: "Config JSON yedeği alındı." });
+  let savedVault: any = null;
+  let savedTradeCfg: any = null;
+  let savedSystemCfg: any = null;
+
+  app.post('/api/config/save', async (req, res) => {
+    try {
+      const fs = await import('fs/promises');
+      const configPath = './app_config.json';
+      let cfg: any = {};
+      try { cfg = JSON.parse(await fs.readFile(configPath, 'utf8')); } catch(e){}
+      cfg = { ...cfg, ...req.body };
+      await fs.writeFile(configPath, JSON.stringify(cfg, null, 2));
+      
+      // Keep memory cache updated
+      if (cfg.dataclaw_vault) savedVault = cfg.dataclaw_vault;
+      if (cfg.dataclaw_tradeCfg) savedTradeCfg = cfg.dataclaw_tradeCfg;
+      if (cfg.dataclaw_system) savedSystemCfg = cfg.dataclaw_system;
+      
+      res.json({ status: "success", message: "Config JSON yedeği alındı." });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get('/api/config/load', async (req, res) => {
+    try {
+      const fs = await import('fs/promises');
+      const configPath = './app_config.json';
+      const { key } = req.query;
+      let cfg: any = {};
+      try { cfg = JSON.parse(await fs.readFile(configPath, 'utf8')); } catch(e){}
+      
+      if (typeof key === 'string' && cfg[key] !== undefined) {
+        res.json({ state_json: cfg[key] });
+      } else {
+        res.json({ state_json: null });
+      }
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.post('/api/settings/save', async (req, res) => {
+    try {
+       const fs = await import('fs/promises');
+       const configPath = './user_settings.json';
+       await fs.writeFile(configPath, JSON.stringify(req.body, null, 2));
+       res.json({ status: "success" });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+  
+  app.get('/api/settings/load', async (req, res) => {
+    try {
+       const fs = await import('fs/promises');
+       const configPath = './user_settings.json';
+       let cfg: any = null;
+       try { cfg = JSON.parse(await fs.readFile(configPath, 'utf8')); } catch(e){}
+       res.json(cfg);
+    } catch (e: any) {
+       res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.post('/api/trade/execute', async (req, res) => {
+    const { signal, order, exchange, isLive } = req.body;
+    console.log(`[EXECUTION] Received order dispatch intent for: ${signal.symbol} ${signal.direction}`);
+    
+    if (!isLive) {
+      console.log(`[EXECUTION] Paper trade or live unarmed. Simulating execution.`);
+      await new Promise(resolve => setTimeout(resolve, 80)); // Simulated ultra-low latency API delay
+      return res.json({ 
+        status: "success", 
+        message: "Paper trade successful.", 
+        fillPrice: signal.entry_price * (signal.direction === 'LONG' ? 1.0005 : 0.9995), // Tiny simulated slippage
+        slippage: 5,
+        latency: 8 
+      });
+    }
+
+    try {
+      const ccxt = await import('ccxt');
+      
+      const exName = exchange.toLowerCase() as string;
+      const ExClass = (ccxt as any)[exName];
+      if (!ExClass) throw new Error(`Borsa entegrasyonu bulunamadı: ${exchange}`);
+
+      const apiKey = savedVault?.[exName + 'ApiKey'] || savedTradeCfg?.endpoints?.[exchange]?.apiKey;
+      const secret = savedVault?.[exName + 'Secret'] || savedTradeCfg?.endpoints?.[exchange]?.secret;
+      
+      if (!apiKey || !secret) {
+        throw new Error(`${exchange} API anahtarları Vault'ta bulunamadı.`);
+      }
+
+      const client = new ExClass({
+        apiKey: apiKey,
+        secret: secret,
+        enableRateLimit: true,
+        options: { defaultType: 'future' } // We assume futures due to leverage
+      });
+
+      // Load markets
+      await client.loadMarkets();
+
+      const symbol = signal.symbol.replace('-', '/');
+      const side = signal.direction.toLowerCase() === 'long' ? 'buy' : 'sell';
+      const orderType = signal.order_type.toLowerCase();
+      const amount = parseFloat(order.order.amount);
+      const params = { leverage: signal.leverage }; // Provide leverage info
+
+      console.log(`[EXECUTION] Calling CCXT createOrder: ${symbol} ${orderType} ${side} ${amount}`);
+      
+      // In real scenarios without valid keys, it will throw an exception below.
+      const result = await client.createOrder(symbol, orderType, side, amount, signal.entry_price, params);
+
+      console.log(`[EXECUTION] Success -> `, result.id);
+      return res.json({ 
+        status: "success", 
+        message: "Real execution successful.",
+        fillPrice: result.price || signal.entry_price,
+        slippage: 0,
+        latency: 150
+      });
+
+    } catch (e: any) {
+      console.error("[EXECUTION] Real Trade Error:", e.message);
+      return res.status(400).json({ 
+        status: "error", 
+        reason: e.message || 'CCXT Execution error' 
+      });
+    }
   });
 
   app.post('/api/chat', async (req, res) => {
